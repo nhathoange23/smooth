@@ -186,6 +186,8 @@ pub struct Ctx {
     /// How many app buttons fit in the bar.
     pub apps: usize,
     pub monitor: isize,
+    /// Windows DPI scale, before Smooth's own size setting.
+    pub display_scale: f32,
     pub w: f32,
     pub h: f32,
 }

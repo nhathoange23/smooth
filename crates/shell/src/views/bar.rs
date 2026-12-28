@@ -78,6 +78,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         // Without words on it, it says them when pointed at.
         s.tip = match i {
             Island::Ai if st.cfg.ai.detail == Detail::Rings => Some(s.detail.clone()),
+            Island::Gpu => Some(s.label.clone()),
             Island::ShowDesktop => Some(s.label.clone()),
             _ => None,
         };
@@ -340,7 +341,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.gap(7.0);
             f.sized(&percent(v), "88%", 13.0, 600, c.text);
             f.gap(8.0);
-            f.add(52.0, |ui, r| {
+            f.add(32.0, |ui, r| {
                 let mut h: Vec<f32> = st.cpu.iter().copied().collect();
                 while h.len() < 30 {
                     h.insert(0, 0.0);
@@ -349,9 +350,18 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             });
         }
         Island::Gpu => {
-            f.text("GPU", 12.5, 600, c.dim);
+            f.add(19.0, |ui, r| {
+                let x = r.x;
+                let y = r.cy();
+                ui.p.stroke(rect(x + 2.5, y - 4.5, 14.5, 9.0), 1.5, 1.2, c.dim);
+                ui.p.fill(rect(x + 0.5, y - 6.0, 1.25, 12.0), 0.6, c.dim);
+                ui.p.fill(rect(x + 6.0, y + 4.5, 6.5, 1.5), 0.5, c.dim);
+                for fan in [x + 7.0, x + 12.6] {
+                    ui.p.stroke(rect(fan - 2.0, y - 2.0, 4.0, 4.0), 2.0, 0.95, c.dim);
+                }
+            });
             f.gap(7.0);
-            f.sized(&detail(st, i), "100%", 13.0, 600, c.text);
+            f.sized(&detail(st, i), "88%", 13.0, 600, c.text);
             let telemetry = st.stats.gpu_telemetry;
             let temperature = telemetry.temperature_c.map_or_else(|| "— °C".into(), |value| format!("{value} °C"));
             let vram = telemetry.vram.map_or_else(|| "— / —".into(), |(used, total)| format!("{} / {}", bytes(used), bytes(total)));
@@ -362,9 +372,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     format!("{capacity} / {capacity}")
                 },
             );
-            f.gap(8.0);
-            f.sized(&temperature, "100 °C", 12.5, 400, c.dim);
-            f.gap(8.0);
+            f.gap(5.0);
+            f.sized(&temperature, "88 °C", 12.5, 400, c.dim);
+            f.gap(5.0);
             f.sized(&vram, &full_vram, 12.5, 400, c.dim);
         }
         Island::Disk => {
@@ -434,11 +444,13 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.text(&today.to_string(), 13.0, 600, c.text);
             f.gap(5.0);
             f.text(tr("today"), 12.5, 400, c.dim);
-            f.gap(9.0);
-            for i in (0..7).rev() {
-                let level = st.github.iter().find(|d| d.0 == day.add(-i)).map_or(0, |d| d.1);
-                f.add(10.0, |ui, r| ui.p.fill(r.center(10.0, 10.0), 3.0, level_color(&c, level)));
-                f.gap(if i > 0 { 3.0 } else { 0.0 });
+            if ctx.display_scale < 1.5 {
+                f.gap(9.0);
+                for i in (0..7).rev() {
+                    let level = st.github.iter().find(|d| d.0 == day.add(-i)).map_or(0, |d| d.1);
+                    f.add(10.0, |ui, r| ui.p.fill(r.center(10.0, 10.0), 3.0, level_color(&c, level)));
+                    f.gap(if i > 0 { 3.0 } else { 0.0 });
+                }
             }
         }
         Island::ScreenTime => {
