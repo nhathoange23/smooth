@@ -102,7 +102,7 @@ fn summarize(instances: impl IntoIterator<Item = (String, f64)>, mut executable:
         // Retain the adapter LUID, physical GPU, and engine ID, but omit the process ID and type.
         let Some((engine, _)) = engine.split_once("_engtype_") else { continue };
         *engines.entry(engine.to_owned()).or_default() += used;
-        let Some(resolve) = executable.as_mut().filter(|_| used > 0.0) else { continue };
+        let Some(resolve) = executable.as_mut() else { continue };
         let Some(pid) = process.strip_prefix("pid_").and_then(|pid| pid.parse().ok()) else { continue };
         if let Some(exe) = names.entry(pid).or_insert_with(|| resolve(pid)) {
             *applications.entry(exe.clone()).or_default().entry(engine.to_owned()).or_default() += used;
@@ -128,6 +128,8 @@ mod tests {
             ("pid_2_luid_0x0_0x1_phys_0_eng_1_engtype_Copy", 50.0),
             ("pid_2_luid_0x0_0x2_phys_0_eng_0_engtype_3D", 55.0),
             ("pid_2_luid_0x0_0x1_phys_1_eng_0_engtype_3D", 35.0),
+            ("pid_3_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 0.0),
+            ("pid_4_luid_0x0_0x1_phys_0_eng_0_engtype_3D", f64::NAN),
             ("unknown", 100.0),
         ];
         let instances = || rows.map(|(name, used)| (name.into(), used));
@@ -137,7 +139,7 @@ mod tests {
         assert_eq!(load, 0.65);
         assert_eq!(apps, [GpuProcess { exe: "browser.exe".into(), load: 0.65 }]);
         let (_, apps) = summarize(instances(), Some(|pid| Some(format!("{pid}.exe")))).unwrap();
-        assert_eq!(apps, [GpuProcess { exe: "2.exe".into(), load: 0.55 }, GpuProcess { exe: "1.exe".into(), load: 0.2 }]);
+        assert_eq!(apps, [GpuProcess { exe: "2.exe".into(), load: 0.55 }, GpuProcess { exe: "1.exe".into(), load: 0.2 }, GpuProcess { exe: "3.exe".into(), load: 0.0 }]);
         assert_eq!(summarize([], disabled), None);
     }
 
@@ -153,7 +155,9 @@ mod tests {
             if let Some(load) = stats.gpu.filter(|_| !stats.gpu_processes.is_empty()) {
                 assert!(!stats.gpu_warming);
                 assert!((0.0..=1.0).contains(&load));
-                assert!(stats.gpu_processes.iter().all(|p| !p.exe.is_empty() && p.load > 0.0 && p.load <= load));
+                assert!(stats.gpu_processes.len() <= 6);
+                assert!(stats.gpu_processes.iter().all(|p| !p.exe.is_empty() && (0.0..=load).contains(&p.load)));
+                assert!(stats.gpu_processes.windows(2).all(|pair| pair[0].load >= pair[1].load));
                 assert!(sampler.sample(false, false, false, false).gpu.is_none());
                 eprintln!("GPU utilization: {:.2}%, {} applications", load * 100.0, stats.gpu_processes.len());
                 return;

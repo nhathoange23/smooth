@@ -352,13 +352,20 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.text("GPU", 12.5, 600, c.dim);
             f.gap(7.0);
             f.sized(&detail(st, i), "100%", 13.0, 600, c.text);
+            let telemetry = st.stats.gpu_telemetry;
+            let temperature = telemetry.temperature_c.map_or_else(|| "— °C".into(), |value| format!("{value} °C"));
+            let vram = telemetry.vram.map_or_else(|| "— / —".into(), |(used, total)| format!("{} / {}", bytes(used), bytes(total)));
+            let full_vram = telemetry.vram.map_or_else(
+                || "8.0 GB / 8.0 GB".into(),
+                |(_, total)| {
+                    let capacity = bytes(total);
+                    format!("{capacity} / {capacity}")
+                },
+            );
             f.gap(8.0);
-            f.add(52.0, |ui, r| {
-                if let Some(&v) = st.gpu.back() {
-                    let history: Vec<_> = st.gpu.iter().skip(st.gpu.len().saturating_sub(30)).copied().collect();
-                    ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &history, 1.6, load_color(&c, v), true);
-                }
-            });
+            f.sized(&temperature, "100 °C", 12.5, 400, c.dim);
+            f.gap(8.0);
+            f.sized(&vram, &full_vram, 12.5, 400, c.dim);
         }
         Island::Disk => {
             let d = st.stats.disks.first().cloned().unwrap_or_default();

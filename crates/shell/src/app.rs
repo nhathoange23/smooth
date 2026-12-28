@@ -1742,7 +1742,6 @@ impl App {
             What::Widget(Island::Memory | Island::Cpu | Island::Gpu | Island::Disk | Island::Network) => {
                 self.st.top.clear();
                 self.st.stats.gpu_processes.clear();
-                self.st.stats.gpu_telemetry = Default::default();
                 self.later(Tick::Stats, 0);
             }
             What::Settings(_) => {

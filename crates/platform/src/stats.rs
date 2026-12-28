@@ -119,7 +119,7 @@ impl Sampler {
             self.gpu = gpu::Query::new();
         }
         let mut gpu_warming = false;
-        let (gpu, gpu_processes) = self
+        let (gpu_load, gpu_processes) = self
             .gpu
             .as_mut()
             .and_then(|q| {
@@ -129,10 +129,10 @@ impl Sampler {
                 reading
             })
             .map_or((None, vec![]), |(load, processes)| (Some(load), processes));
-        let gpu_telemetry = if gpu_details { self.nvml.get_or_init(nvml::Nvml::new).as_ref().map_or_else(GpuTelemetry::default, nvml::Nvml::sample) } else { GpuTelemetry::default() };
+        let gpu_telemetry = if gpu { self.nvml.get_or_init(nvml::Nvml::new).as_ref().map_or_else(GpuTelemetry::default, nvml::Nvml::sample) } else { GpuTelemetry::default() };
         Stats {
             cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 },
-            gpu,
+            gpu: gpu_load,
             gpu_warming,
             gpu_processes,
             mem_used: m.ullTotalPhys - m.ullAvailPhys,

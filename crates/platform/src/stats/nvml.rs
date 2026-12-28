@@ -87,10 +87,14 @@ mod tests {
     #[test]
     #[ignore = "requires an NVIDIA GPU and NVML"]
     fn reads_live_gpu_temperature_and_vram() {
-        let reading = Nvml::new().expect("NVML is available").sample();
+        let mut sampler = super::super::Sampler::default();
+        let bar = sampler.sample(false, false, true, false);
+        assert!(bar.gpu_processes.is_empty());
+        let reading = bar.gpu_telemetry;
         assert!((1..=120).contains(&reading.temperature_c.expect("GPU temperature")));
         let (used, total) = reading.vram.expect("GPU memory");
         assert!(used <= total && total > 0);
+        assert_eq!(sampler.sample(false, false, false, false).gpu_telemetry, GpuTelemetry::default());
         eprintln!("GPU telemetry: {} °C, {} / {} MiB", reading.temperature_c.unwrap(), used >> 20, total >> 20);
     }
 }
