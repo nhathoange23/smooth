@@ -91,6 +91,7 @@ fn detail(st: &State, i: Island) -> String {
     match i {
         Island::Memory if s.mem_total > 0 => format!("{}, {}", percent(s.mem_used as f32 / s.mem_total as f32), bytes(s.mem_used)),
         Island::Cpu => percent(s.cpu),
+        Island::Gpu => st.gpu.back().copied().map_or_else(|| "—".into(), percent),
         Island::Disk => s.disks.first().map_or(String::new(), |d| match st.cfg.bar.disk {
             DiskShows::Free => format!("{}: {}", d.letter, tr("{} free").replace("{}", &bytes(d.free))),
             DiskShows::Activity => format!("{}: {}", d.letter, tr("{} active").replace("{}", &percent(d.busy))),
@@ -133,6 +134,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         }),
         Island::Memory => w("Memory"),
         Island::Cpu => w("Processor"),
+        Island::Gpu => w("GPU"),
         Island::Disk => w("Disks"),
         Island::Network => w("Network"),
         Island::Ai => w("AI limits"),
@@ -344,6 +346,18 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     h.insert(0, 0.0);
                 }
                 ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &h[h.len() - 30..], 1.6, load_color(&c, v), true);
+            });
+        }
+        Island::Gpu => {
+            f.text("GPU", 12.5, 600, c.dim);
+            f.gap(7.0);
+            f.sized(&detail(st, i), "100%", 13.0, 600, c.text);
+            f.gap(8.0);
+            f.add(52.0, |ui, r| {
+                if let Some(&v) = st.gpu.back() {
+                    let history: Vec<_> = st.gpu.iter().skip(st.gpu.len().saturating_sub(30)).copied().collect();
+                    ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &history, 1.6, load_color(&c, v), true);
+                }
             });
         }
         Island::Disk => {

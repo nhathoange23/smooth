@@ -1,5 +1,9 @@
-//! Processor, memory, disks, network traffic. Read only while something shows them.
+//! Processor, graphics, memory, disks, network traffic. Read only while something shows them.
+mod gpu;
+mod nvml;
+
 use std::collections::HashMap;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -25,6 +29,12 @@ pub struct Disk {
 pub struct Stats {
     /// 0–1.
     pub cpu: f32,
+    /// Utilisation of the busiest graphics engine, 0–1.
+    pub gpu: Option<f32>,
+    /// The counter has taken its baseline and can take a second sample soon.
+    pub gpu_warming: bool,
+    pub gpu_processes: Vec<GpuProcess>,
+    pub gpu_telemetry: GpuTelemetry,
     pub mem_used: u64,
     pub mem_total: u64,
     pub disks: Vec<Disk>,
@@ -32,6 +42,19 @@ pub struct Stats {
     pub down: f64,
     pub up: f64,
 }
+#[derive(Clone, Debug, PartialEq)]
+pub struct GpuProcess {
+    pub exe: String,
+    pub load: f32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GpuTelemetry {
+    pub temperature_c: Option<u32>,
+    /// Dedicated memory used and total, in bytes.
+    pub vram: Option<(u64, u64)>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Process {
     pub exe: String,
@@ -42,6 +65,8 @@ pub struct Process {
 #[derive(Default)]
 pub struct Sampler {
     cpu: (u64, u64),
+    gpu: Option<gpu::Query>,
+    nvml: OnceLock<Option<nvml::Nvml>>,
     net: Option<(u64, u64, Instant)>,
     /// Idle time and clock of each drive, by its number.
     drives: HashMap<u32, (i64, i64)>,
@@ -64,7 +89,7 @@ fn cpu_times() -> (u64, u64) {
 }
 
 impl Sampler {
-    pub fn sample(&mut self, disks: bool, disk_activity: bool) -> Stats {
+    pub fn sample(&mut self, disks: bool, disk_activity: bool, gpu: bool, gpu_details: bool) -> Stats {
         let (idle, total) = cpu_times();
         let (di, dt) = (idle.saturating_sub(self.cpu.0), total.saturating_sub(self.cpu.1));
         let first = self.cpu.1 == 0;
@@ -87,7 +112,36 @@ impl Sampler {
         } else {
             self.drives.clear();
         }
-        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: list, down, up }
+        if !gpu || self.gpu.as_ref().is_some_and(|q| now.duration_since(q.last_sample()) > Duration::from_secs(5)) {
+            self.gpu = None;
+        }
+        if gpu && self.gpu.is_none() {
+            self.gpu = gpu::Query::new();
+        }
+        let mut gpu_warming = false;
+        let (gpu, gpu_processes) = self
+            .gpu
+            .as_mut()
+            .and_then(|q| {
+                let was_primed = q.is_primed();
+                let reading = q.sample(gpu_details);
+                gpu_warming = !was_primed && q.is_primed();
+                reading
+            })
+            .map_or((None, vec![]), |(load, processes)| (Some(load), processes));
+        let gpu_telemetry = if gpu_details { self.nvml.get_or_init(nvml::Nvml::new).as_ref().map_or_else(GpuTelemetry::default, nvml::Nvml::sample) } else { GpuTelemetry::default() };
+        Stats {
+            cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 },
+            gpu,
+            gpu_warming,
+            gpu_processes,
+            mem_used: m.ullTotalPhys - m.ullAvailPhys,
+            mem_total: m.ullTotalPhys,
+            disks: list,
+            down,
+            up,
+            gpu_telemetry,
+        }
     }
 
     /// Partitions of one drive share its activity, as in Task Manager.
@@ -261,7 +315,7 @@ mod tests {
     fn sample_skips_disks_and_clears_drive_history_when_unused() {
         let mut s = Sampler::default();
         s.drives.insert(0, (10, 20));
-        let out = s.sample(false, false);
+        let out = s.sample(false, false, false, false);
         assert!(out.disks.is_empty());
         assert!(s.drives.is_empty());
     }

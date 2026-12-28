@@ -385,6 +385,7 @@ pub struct State {
 
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
+    pub gpu: VecDeque<f32>,
     pub traffic: VecDeque<(f32, f32)>,
     pub top: Vec<os::stats::Process>,
 
@@ -437,6 +438,15 @@ pub struct State {
 }
 
 impl State {
+    pub fn record_gpu(&mut self, reading: Option<f32>) {
+        if let Some(reading) = reading {
+            if self.gpu.len() == 60 {
+                self.gpu.pop_front();
+            }
+            self.gpu.push_back(reading);
+        }
+    }
+
     pub fn new(cfg: Config, look: os::util::SystemLook) -> State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
         let now = os::util::local_now();
@@ -474,6 +484,7 @@ impl State {
             in_use: Default::default(),
             stats: Default::default(),
             cpu: Default::default(),
+            gpu: Default::default(),
             traffic: Default::default(),
             top: vec![],
             notes: vec![],
@@ -664,6 +675,22 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn gpu_history_keeps_the_last_reading_when_new_samples_are_unavailable() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        st.record_gpu(None);
+        assert!(st.gpu.is_empty());
+        for sample in 0..=60 {
+            st.record_gpu(Some(sample as f32 / 100.0));
+        }
+        st.record_gpu(None);
+        assert_eq!(st.gpu.len(), 60);
+        assert_eq!(st.gpu.front(), Some(&0.01));
+        assert_eq!(st.gpu.back(), Some(&0.60));
+        st.record_gpu(Some(0.0));
+        assert_eq!(st.gpu.back(), Some(&0.0));
+    }
+
     #[test]
     fn a_second_screen_shows_what_is_on_it() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });

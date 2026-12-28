@@ -187,15 +187,19 @@ mod tests {
         }
     }
     #[test]
-    fn start_and_search_share_an_anchor() {
+    fn start_and_search_center_over_the_app_island() {
         let (ctx, mut st) = screen(1920.0, 1080.0);
-        st.cfg.bar.magnify = false;
-        let button = rect(902.0, 1033.0, 36.0, 32.0);
-        for size in [(640.0, 615.0), (800.0, 478.0)] {
-            let r = popover(&st, ctx, button, size);
-            assert_eq!((r.w, r.h), size);
-            assert_eq!(r.cx(), button.cx());
-            assert_eq!(r.bottom(), ctx.h - MARGIN - bar::PILL_H - 10.0);
+        let sh = shared();
+        let mut ctx = ctx;
+        for magnify in [false, true] {
+            st.cfg.bar.magnify = magnify;
+            let apps = islands(&st, &sh, &mut ctx, None).into_iter().find(|(i, _)| *i == Island::Apps).unwrap().1;
+            for size in [(640.0, 615.0), (800.0, 478.0)] {
+                let r = popover(&st, ctx, apps, size);
+                assert_eq!((r.w, r.h), size);
+                assert_eq!(r.cx(), apps.cx());
+                assert!(r.bottom() < apps.y);
+            }
         }
     }
     #[test]

@@ -553,3 +553,5 @@ km/h = km/h
 10 s = 10초
 20 s = 20초
 Auto = 자동
+Top GPU usage = GPU 사용량이 높은 앱
+Temperature = 온도

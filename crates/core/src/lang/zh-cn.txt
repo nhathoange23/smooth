@@ -554,3 +554,5 @@ km/h = km/h
 10 s = 10 秒
 20 s = 20 秒
 Auto = 自动
+Top GPU usage = GPU 使用率最高的应用
+Temperature = 温度
